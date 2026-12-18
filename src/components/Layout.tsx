@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   Menu,
   Package,
+  Palette,
   Printer,
   ReceiptText,
   ScanLine,
@@ -25,12 +26,14 @@ import { confirmAction, toast } from '../lib/alerts';
 import { BRAND, initials } from '../lib/format';
 import { LogoMark } from './Logo';
 import NotificationCards from './NotificationCards';
+import ThemePicker from './ThemePicker';
 
 export default function Layout() {
   const { profile, isAdmin, canManageProducts, signOut } = useAuth();
   const { unread } = useNotifications();
   const { unread: unreadMsgs } = useMessages();
   const [open, setOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const location = useLocation();
 
   useEffect(() => setOpen(false), [location.pathname]);
@@ -109,6 +112,9 @@ export default function Layout() {
               </span>
             </div>
           </div>
+          <button className="icon-btn" onClick={() => setThemeOpen(true)} title="Colour theme" aria-label="Colour theme">
+            <Palette size={17} />
+          </button>
           <button className="icon-btn" onClick={handleSignOut} title="Sign out">
             <LogOut size={17} />
           </button>
@@ -123,6 +129,7 @@ export default function Layout() {
 
       {isAdmin && <NotificationCards />}
       <MessagePopups />
+      <ThemePicker open={themeOpen} onClose={() => setThemeOpen(false)} />
     </div>
   );
 }

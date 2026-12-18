@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { errorMessage, supabase } from '../lib/supabase';
 import { failure, promptValue, success } from '../lib/alerts';
 import type { Profile } from '../lib/types';
+import { applyTheme } from '../lib/theme';
 
 interface SignUpInput {
   fullName: string;
@@ -68,6 +69,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.subscription.unsubscribe();
   }, [loadProfile]);
+
+  // Follow my saved colour theme (also when changed on another device).
+  // `undefined` = the theme column doesn't exist yet, so keep this device's choice.
+  const themeId = profile?.theme;
+  useEffect(() => {
+    if (themeId !== undefined) applyTheme(themeId);
+  }, [themeId]);
 
   // Live-update my own profile (e.g. the store owner grants access or deactivates me)
   const uid = session?.user.id;

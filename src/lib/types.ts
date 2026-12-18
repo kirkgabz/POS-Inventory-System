@@ -9,6 +9,8 @@ export interface Profile {
   is_active: boolean;
   /** brand-new Google user who has not finished sign-up yet */
   setup_pending?: boolean;
+  /** colour theme id from src/lib/theme.ts (null = default) */
+  theme?: string | null;
   created_at: string;
 }
 
