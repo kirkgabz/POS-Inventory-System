@@ -111,6 +111,17 @@ export const THEMES: Theme[] = [
     },
   },
   {
+    id: 'reggae',
+    name: 'Reggae',
+    vars: {
+      '--glow-1': 'rgba(92, 184, 92, 0.5)', '--glow-2': 'rgba(250, 205, 60, 0.55)',
+      '--bg-1': '#d9efcf', '--bg-2': '#f6f1d8', '--bg-3': '#fbe0cf', '--side': '#0f2a17',
+      '--accent': '#d0342c', '--accent-soft': '#fbdcd6', '--lavender': '#bfe3a8', '--lavender-2': '#a6d68a',
+      '--cart-top': '#d4edc4', '--lime': '#f7c531', '--lime-soft': '#fdefb8',
+      '--paper': '#f1f1de', '--paper-2': '#e6e9c9', '--paper-3': '#cfd9a6', '--line': '#dfe2c8', '--line-soft': '#ecede0',
+    },
+  },
+  {
     id: 'stone-slate',
     name: 'Stone & Slate',
     vars: {
