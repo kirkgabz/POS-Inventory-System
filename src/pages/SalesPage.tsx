@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, Printer, ReceiptText, UserRound } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, Info, Loader2, Printer, ReceiptText, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase, errorMessage } from '../lib/supabase';
 import { currentStoreId, currentStoreName } from '../lib/store';
@@ -9,6 +9,7 @@ import { getPeriod, type PeriodType } from '../lib/period';
 import { summarise } from '../lib/salesReport';
 import { printReceipt } from '../lib/receipt';
 import { fetchIngredientUsage, niceQty, type UsageRow } from '../lib/usage';
+import { combine, daysLabel, fetchBackup, fetchBackupStatus, fetchWholeBackup, saleCashierKey, type BackupDay, type BackupProduct, type BackupStatus } from '../lib/salesBackup';
 import type { Sale } from '../lib/types';
 
 const PAGE = 1000;
@@ -41,15 +42,21 @@ export default function SalesPage() {
   const [exporting, setExporting] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageRow[]>([]);
+  const [backup, setBackup] = useState<{ days: BackupDay[]; products: BackupProduct[] }>({ days: [], products: [] });
+  const [status, setStatus] = useState<BackupStatus | null>(null);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const period = useMemo(() => getPeriod(type, offset), [type, offset]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    fetchSales(period.start, period.end)
-      .then((d) => {
-        if (alive) setSales(d);
+    Promise.all([fetchSales(period.start, period.end), fetchBackup(period)])
+      .then(([d, b]) => {
+        if (!alive) return;
+        setSales(d);
+        setBackup(b);
       })
       .catch((e) => {
         if (alive) failure('Could not load sales', errorMessage(e));
@@ -60,21 +67,44 @@ export default function SalesPage() {
     };
   }, [period]);
 
+  // summary backup status (owner label)
+  useEffect(() => {
+    if (!isAdmin) return;
+    let alive = true;
+    fetchBackupStatus().then((st) => alive && setStatus(st));
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin, allSales]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [menu]);
+
+  // every receipt + the backup for days whose receipts were cleaned up
+  const everyone = useMemo(() => combine(allSales, backup, period, 'all'), [allSales, backup, period]);
+  const combined = useMemo(() => combine(allSales, backup, period, who), [allSales, backup, period, who]);
+
   // everyone who took an order in this period (owner filter)
   const takers = useMemo(() => {
     const m = new Map<string, { key: string; name: string; role: string | null | undefined; count: number }>();
-    allSales.forEach((x) => {
-      const key = x.cashier_id ?? `name:${takenBy(x)}`;
-      const g = m.get(key) ?? { key, name: takenBy(x), role: x.cashier_role ?? x.cashier?.role, count: 0 };
-      g.count++;
+    const add = (key: string, name: string, role: string | null | undefined, count: number) => {
+      const g = m.get(key) ?? { key, name, role, count: 0 };
+      g.count += count;
       m.set(key, g);
-    });
+    };
+    everyone.sales.forEach((x) => add(saleCashierKey(x), takenBy(x), x.cashier_role ?? x.cashier?.role, 1));
+    everyone.days.forEach((d) => add(d.cashier_key, d.cashier_name || 'Unknown', d.cashier_role, d.transactions));
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [allSales]);
-  const sales = useMemo(
-    () => (who === 'all' ? allSales : allSales.filter((x) => (x.cashier_id ?? `name:${takenBy(x)}`) === who)),
-    [allSales, who],
-  );
+  }, [everyone]);
+  const totalCount = takers.reduce((a, t) => a + t.count, 0);
+  // receipts listed in the table (all that still exist)
+  const sales = useMemo(() => (who === 'all' ? allSales : allSales.filter((x) => saleCashierKey(x) === who)), [allSales, who]);
   const whoLabel = who === 'all' ? '' : takers.find((t) => t.key === who)?.name ?? '';
 
   // food menu: ingredients used / wasted in this period (owner)
@@ -89,7 +119,8 @@ export default function SalesPage() {
     };
   }, [period, isAdmin]);
 
-  const s = useMemo(() => summarise(sales, period), [sales, period]);
+  const s = useMemo(() => summarise(combined.sales, period, combined), [combined, period]);
+  const cleaned = everyone.cleanedDays;
   const maxBar = Math.max(1, ...s.breakdown.map((b) => b.revenue));
 
   const reprint = async (sale: Sale) => {
@@ -129,7 +160,7 @@ export default function SalesPage() {
     try {
       const { downloadSalesExcel } = await import('../lib/salesReport');
       const label = `${currentStoreName()} · ${period.label}${whoLabel ? ` · ${whoLabel}` : ''}`;
-      await downloadSalesExcel(sales, { ...period, label }, profile?.full_name ?? 'Store owner', usage);
+      await downloadSalesExcel(sales, { ...period, label }, profile?.full_name ?? 'Store owner', usage, combined);
       success('Report downloaded', 'Check your Downloads folder.');
     } catch (e) {
       failure('Could not create the file', errorMessage(e));
@@ -137,6 +168,37 @@ export default function SalesPage() {
       setExporting(false);
     }
   };
+
+  const exportBackup = async () => {
+    setMenu(false);
+    const ok = await confirmAction({
+      title: 'Download the summary backup?',
+      html: `<b>${currentStoreName()}</b> · all years<br/><small class="muted">Totals by year, month and day, per cashier and payment method, and products sold each month. Keep it on your computer or a USB as an offline copy.</small>`,
+      confirmText: 'Download',
+      icon: 'question',
+    });
+    if (!ok) return;
+    setExporting(true);
+    try {
+      const [{ downloadSummaryBackup }, data] = await Promise.all([import('../lib/salesReport'), fetchWholeBackup()]);
+      if (!data.days.length) {
+        failure('Nothing to download yet', 'The summary backup has no sales for this store yet.');
+        return;
+      }
+      await downloadSummaryBackup(currentStoreName(), profile?.full_name ?? 'Store owner', data);
+      success('Backup downloaded', 'Check your Downloads folder.');
+    } catch (e) {
+      failure('Could not create the file', errorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const backupTitle = status
+    ? status.days
+      ? `Every sale is also saved in a small summary that stays even if old receipts are cleaned up. Covers ${daysLabel([status.first_day!, status.last_day!])} · ${status.days} day(s).`
+      : 'Every sale is also saved in a small summary that stays even if old receipts are cleaned up.'
+    : '';
 
   return (
     <div className="page">
@@ -146,10 +208,40 @@ export default function SalesPage() {
           <h1 className="display">Sales</h1>
         </div>
         {isAdmin && (
-          <button className="btn btn-primary" onClick={exportExcel} disabled={loading || exporting}>
-            {exporting ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />}
-            Download Excel
-          </button>
+          <div className="head-actions">
+            {status && (
+              <span className="backup-chip" title={backupTitle}>
+                <i /> Summary backup · up to date
+              </span>
+            )}
+            <div className="split-btn" ref={menuRef}>
+              <button className="btn btn-primary" onClick={exportExcel} disabled={loading || exporting}>
+                {exporting ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />}
+                Download Excel
+              </button>
+              <button className="btn btn-primary split-caret" onClick={() => setMenu((v) => !v)} disabled={exporting} aria-label="More downloads" aria-expanded={menu}>
+                <ChevronDown size={16} />
+              </button>
+              {menu && (
+                <div className="split-menu reveal" role="menu">
+                  <button role="menuitem" onClick={() => (setMenu(false), exportExcel())}>
+                    <FileSpreadsheet size={16} />
+                    <span>
+                      <b>This period</b>
+                      <small>{period.label} · Excel report</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={exportBackup}>
+                    <Archive size={16} />
+                    <span>
+                      <b>Download summary backup</b>
+                      <small>All years · totals by year, month and day</small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </header>
 
@@ -188,7 +280,7 @@ export default function SalesPage() {
           <label className="who-filter">
             <UserRound size={15} />
             <select className="input" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Taken by">
-              <option value="all">Everyone ({allSales.length})</option>
+              <option value="all">Everyone ({totalCount})</option>
               {takers.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.name}
@@ -199,6 +291,18 @@ export default function SalesPage() {
           </label>
         )}
       </div>
+
+      {!loading && cleaned.length > 0 && (
+        <div className="backup-note reveal">
+          <Info size={18} />
+          <p>
+            <b>
+              {cleaned.length === 1 ? daysLabel(cleaned) : `${cleaned.length} days (${daysLabel(cleaned)})`} come{cleaned.length === 1 ? 's' : ''} from the summary backup.
+            </b>{' '}
+            Their detailed receipts were cleaned up, so totals, profit, payment methods{type === 'month' || type === 'year' ? ' and best-sellers' : ''} are still correct — but single receipts from those days can't be opened or reprinted.
+          </p>
+        </div>
+      )}
 
       <div className={`stats ${isAdmin ? '' : 'three'}`}>
         <div className="stat accent">
@@ -221,7 +325,7 @@ export default function SalesPage() {
         )}
       </div>
 
-      {!loading && s.transactions > 0 && (
+      {!loading && s.breakdown.some((b) => b.count > 0) && (
         <section className="card">
           <header className="card-head">
             <div>
@@ -229,9 +333,19 @@ export default function SalesPage() {
               <h3 className="display">Breakdown</h3>
             </div>
           </header>
+          {s.breakdown.some((b) => b.backup) && (
+            <div className="bars-legend">
+              <span>
+                <i /> Detailed sales
+              </span>
+              <span>
+                <i className="bk" /> From summary backup
+              </span>
+            </div>
+          )}
           <div className={`bars bars-${type}`}>
             {s.breakdown.map((b, i) => (
-              <div key={i} className="bar" title={`${b.label}: ${fmtMoney(b.revenue)} · ${b.count} sale(s)`}>
+              <div key={i} className={`bar ${b.backup ? 'bk' : ''}`} title={`${b.label}: ${fmtMoney(b.revenue)} · ${b.count} sale(s)${b.backup ? ' · from summary backup' : ''}`}>
                 <i style={{ height: `${Math.max(2, (b.revenue / maxBar) * 100)}%`, animationDelay: `${i * 20}ms` }} />
                 <span>{b.label}</span>
               </div>
@@ -296,10 +410,15 @@ export default function SalesPage() {
       ) : sales.length === 0 ? (
         <div className="empty">
           <ReceiptText size={36} strokeWidth={1.2} />
-          <p>No sales in this period.</p>
+          <p>{cleaned.length ? 'The receipts for this period were cleaned up — the totals above come from the summary backup.' : 'No sales in this period.'}</p>
         </div>
       ) : (
         <div className="table-wrap">
+          {cleaned.length > 0 && (
+            <p className="backup-gap">
+              Receipts for {daysLabel(cleaned)} were cleaned up — individual transactions for {cleaned.length === 1 ? 'that day' : 'those days'} aren't listed below.
+            </p>
+          )}
           <table className="table">
             <thead>
               <tr>
