@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { errorMessage, supabase } from '../lib/supabase';
-import { failure, promptValue, success } from '../lib/alerts';
+import { openedRecoveryLink, supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 import { applyTheme } from '../lib/theme';
 
@@ -24,29 +23,18 @@ interface AuthState {
   signUp: (input: SignUpInput) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  /** opened a password reset link: choose a new password before anything else */
+  recovering: boolean;
+  doneRecovering: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
-
-async function askNewPassword() {
-  const pw = await promptValue({
-    title: 'Set a new password',
-    text: 'Choose a new password for your account.',
-    input: 'password',
-    placeholder: 'At least 8 characters',
-    confirmText: 'Save password',
-    validate: (v) => (v.length < 8 ? 'Use at least 8 characters.' : null),
-  });
-  if (!pw) return;
-  const { error } = await supabase.auth.updateUser({ password: pw });
-  if (error) failure('Could not update password', errorMessage(error));
-  else success('Password updated', 'You are signed in.');
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recovering, setRecovering] = useState(openedRecoveryLink);
 
   const loadProfile = useCallback(async (uid: string | undefined) => {
     if (!uid) return setProfile(null);
@@ -61,11 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') setRecovering(false);
       setSession(s);
       // defer to avoid calling supabase inside the auth callback lock
       setTimeout(() => loadProfile(s?.user.id), 0);
-      // Arrived from a "reset password" email → ask for the new password
-      if (event === 'PASSWORD_RECOVERY') setTimeout(askNewPassword, 300);
     });
     return () => sub.subscription.unsubscribe();
   }, [loadProfile]);
@@ -128,8 +116,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
       },
       refreshProfile: () => loadProfile(session?.user.id),
+      recovering,
+      doneRecovering: () => setRecovering(false),
     };
-  }, [session, profile, loading, loadProfile]);
+  }, [session, profile, loading, loadProfile, recovering]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

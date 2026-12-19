@@ -49,20 +49,13 @@ const authStorage = {
   },
 };
 
+/** Opened a "reset password" email link (read before the client clears the address). */
+export const openedRecoveryLink =
+  typeof window !== 'undefined' && /(^|[#&?])type=recovery(&|$)/.test(window.location.hash + window.location.search);
+
 export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing-key', {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
 });
-
-/** Which social sign-ins are switched on in Supabase (public endpoint). */
-export async function enabledProviders(): Promise<{ google: boolean; apple: boolean }> {
-  try {
-    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key ?? '' } });
-    const s = await res.json();
-    return { google: !!s?.external?.google, apple: !!s?.external?.apple };
-  } catch {
-    return { google: false, apple: false };
-  }
-}
 
 /** Turn a Supabase / Postgres error into a friendly sentence. */
 export function errorMessage(err: unknown): string {
@@ -79,8 +72,8 @@ export function errorMessage(err: unknown): string {
     return 'Your invitation is not valid (it may be used, expired or cancelled). Ask the store owner for a new link.';
   if (/TB_OWNER_KEY_INVALID/.test(msg)) return 'The store owner key is not valid.';
   if (/TB_OTP_REQUIRED/.test(msg)) return 'Enter the 6-digit code from your email first.';
-  // time clock — strip our internal error prefix, keep the friendly sentence
-  const tb = msg.match(/TB_(?:FACE_[A-Z_]+|ALREADY_IN|NOT_IN|OWNER_NO_DTR|MSG): (.*)$/);
+  // our own database errors — strip the internal prefix, keep the friendly sentence
+  const tb = msg.match(/TB_[A-Z_]+: (.*)$/);
   if (tb) return tb[1]!;
   if (/Token has expired|otp_expired|invalid.*otp/i.test(msg)) return 'That code is wrong or has expired. Send a new one.';
   return msg;

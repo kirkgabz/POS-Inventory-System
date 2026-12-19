@@ -88,6 +88,23 @@ export default function StaffPage() {
     success(done, p.full_name);
   };
 
+  /** Owner sets a temporary password; the person picks their own at next sign-in. */
+  const resetPassword = async (p: Profile) => {
+    const temp = tempPassword();
+    const ok = await confirmAction({
+      title: `Reset ${p.full_name}'s password?`,
+      html: `They'll be signed out on every device. Give them this temporary password:<br/><br/><b class="mono" style="font-size:20px;letter-spacing:1px">${temp}</b><br/><br/><small>When they sign in with it, they must choose their own new password.</small>`,
+      confirmText: 'Reset password',
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('admin_reset_password', { p_user: p.id, p_password: temp });
+    if (error) return failure('Could not reset', errorMessage(error));
+    setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, must_change_password: true } : x)));
+    copyText(temp, 'Temporary password copied');
+    success('Password reset', `Temporary password for ${p.full_name}: ${temp} (copied)`, 6000);
+  };
+
   const toggleAuthorize = (p: Profile) =>
     update(
       p,
@@ -233,6 +250,7 @@ export default function StaffPage() {
                   <div className="muted small">
                     {p.email}
                     {!p.is_active && ' · deactivated'}
+                    {p.must_change_password && ' · temporary password'}
                   </div>
                   {p.role === 'staff' && (
                     <div className="muted small row gap-sm">
@@ -291,6 +309,9 @@ export default function StaffPage() {
                     >
                       {p.is_active ? <UserX size={13} /> : <UserCheck size={13} />}
                       {p.is_active ? 'Deactivate' : 'Reactivate'}
+                    </button>
+                    <button className="btn btn-ghost btn-xs" onClick={() => resetPassword(p)} title="Set a temporary password">
+                      <KeyRound size={13} /> Reset password
                     </button>
                   </div>
                 )}
@@ -507,4 +528,12 @@ function ShareInvite({ invite, onClose }: { invite: StaffInvite | null; onClose:
       </div>
     </Modal>
   );
+}
+
+/** Easy-to-read temporary password, e.g. "Mango-4827-Kite" (no look-alike letters). */
+function tempPassword() {
+  const words = ['Mango', 'Kite', 'River', 'Tiger', 'Pearl', 'Cloud', 'Lemon', 'Bamboo', 'Ocean', 'Comet', 'Maple', 'Sunny', 'Coral', 'Falcon', 'Ember', 'Lotus'];
+  const r = new Uint32Array(3);
+  crypto.getRandomValues(r);
+  return `${words[r[0] % words.length]}-${String(1000 + (r[1] % 9000))}-${words[r[2] % words.length]}`;
 }

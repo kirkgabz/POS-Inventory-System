@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Link2, Loader2, Lock, Mail, Store, User, UserRound, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Link2, Loader2, Lock, Mail, Store, User, UserRound, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { enabledProviders, errorMessage, isSupabaseConfigured, rememberMe, supabase } from '../lib/supabase';
-import { confirmAction, failure, info, promptValue, success } from '../lib/alerts';
+import { errorMessage, isSupabaseConfigured, rememberMe, supabase } from '../lib/supabase';
+import { failure, info, success } from '../lib/alerts';
 import { BRAND, STORE_NAME } from '../lib/format';
 import { LogoMark } from '../components/Logo';
 import StoreIntro from '../components/StoreIntro';
-import { continueWithGoogle, type OAuthIntent } from '../lib/oauth';
+import InstallButton from '../components/InstallButton';
 import { checkInvite, inviteReasonText, parseInvite, type InviteCheck } from '../lib/invites';
 import './signin.css';
 
@@ -32,15 +32,6 @@ function shouldPlayIntro() {
   }
 }
 
-const GoogleIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
-    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-  </svg>
-);
-
 export default function AuthPage() {
   const { signIn, signUp } = useAuth();
   const [intro, setIntro] = useState(shouldPlayIntro);
@@ -55,11 +46,7 @@ export default function AuthPage() {
   const [remember, setRemember] = useState(rememberMe.get());
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [googleOn, setGoogleOn] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (isSupabaseConfigured) enabledProviders().then((p) => setGoogleOn(p.google));
-  }, []);
+  const [forgot, setForgot] = useState(false);
 
   // Check the invitation as it is pasted / typed (debounced)
   useEffect(() => {
@@ -117,10 +104,8 @@ export default function AuthPage() {
           /* ignore */
         }
         if (needsConfirmation) {
-          await info(
-            'Check your email',
-            `We sent a confirmation link to <b>${email}</b>. Confirm it, then sign in.`,
-          );
+          // only when "Confirm email" is still on in Supabase
+          await info('Check your email', `We sent a confirmation link to <b>${email}</b>. Open it, then sign in.`);
           setMode('signin');
         } else {
           success('Account created', role === 'staff' ? 'Welcome to the team!' : 'Your store is ready.');
@@ -132,43 +117,6 @@ export default function AuthPage() {
       setBusy(false);
     }
   };
-
-  const forgot = async () => {
-    const addr = await promptValue({
-      title: 'Reset your password',
-      text: 'Enter your account email and we will send you a reset link.',
-      input: 'email',
-      value: email,
-      placeholder: 'you@store.com',
-      confirmText: 'Send reset link',
-      validate: (v) => (/^\S+@\S+\.\S+$/.test(v) ? null : 'Enter a valid email address.'),
-    });
-    if (!addr) return;
-    const { error } = await supabase.auth.resetPasswordForEmail(addr.trim(), { redirectTo: window.location.origin });
-    if (error) return failure('Could not send the link', errorMessage(error));
-    success('Check your email', `If ${addr} has an account, a reset link is on its way.`, 2600);
-  };
-
-  const google = async (intent: OAuthIntent) => {
-    if (!googleOn) {
-      info(
-        "Google sign-in isn't set up yet",
-        'The store owner can turn it on in Supabase → Authentication → Sign In / Providers → Google.<br/><br/>Until then, please use your email and password.',
-      );
-      return;
-    }
-    if (intent === 'owner') {
-      const ok = await confirmAction({
-        title: 'Create a store owner account with Google?',
-        html: 'After choosing your Google account we will email you a <b>6-digit code</b> to confirm it is you.',
-        confirmText: 'Continue with Google',
-      });
-      if (!ok) return;
-    }
-    const { error } = await continueWithGoogle(intent, remember);
-    if (error) failure('Could not continue', errorMessage(error));
-  };
-
 
   return (
     <>
@@ -194,6 +142,16 @@ export default function AuthPage() {
             </div>
           </header>
 
+          {forgot ? (
+            <ForgotPassword
+              initialEmail={email}
+              onBack={(addr) => {
+                setForgot(false);
+                setMode('signin');
+                if (addr) setEmail(addr);
+              }}
+            />
+          ) : (
           <form className="signin-card" onSubmit={submit} noValidate={false}>
             <div className="signin-tabs" role="tablist">
               <button type="button" role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'on' : ''} onClick={() => setMode('signin')}>
@@ -230,18 +188,6 @@ export default function AuthPage() {
                     <span>Owner key</span>
                   </button>
                 </div>
-
-                {role === 'admin' && (
-                  <>
-                    <button type="button" className="signin-google" onClick={() => google('owner')}>
-                      <GoogleIcon /> Continue with Google
-                      <small>+ 6-digit email code</small>
-                    </button>
-                    <div className="signin-or">
-                      <span>or create with email</span>
-                    </div>
-                  </>
-                )}
 
                 {role === 'staff' && (
                   <label className="sf">
@@ -342,7 +288,7 @@ export default function AuthPage() {
                   <i />
                   Remember me
                 </label>
-                <button type="button" className="signin-link" onClick={forgot}>
+                <button type="button" className="signin-link" onClick={() => setForgot(true)}>
                   Forgot password?
                 </button>
               </div>
@@ -354,19 +300,11 @@ export default function AuthPage() {
               {!busy && <ArrowRight size={18} />}
             </button>
 
-            {mode === 'signin' && (
-            <>
-            <div className="signin-or">
-              <span>or continue with</span>
-            </div>
-            <button type="button" className="signin-google" onClick={() => google('signin')}>
-              <GoogleIcon /> Continue with Google
-            </button>
-            </>
-            )}
           </form>
+          )}
 
           <footer className="signin-foot">
+            <InstallButton className="signin-install" label="Install the app" />
             <span>
               © {new Date().getFullYear()} {STORE_NAME}
             </span>
@@ -374,5 +312,88 @@ export default function AuthPage() {
         </main>
       </div>
     </>
+  );
+}
+
+/**
+ * Forgot password, Supabase only:
+ *  - staff: the store owner sets a temporary password for them in Staff & Access
+ *  - store owners: Supabase emails a reset link (it reaches the emails on your Supabase team)
+ */
+function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack: (email?: string) => void }) {
+  const [who, setWho] = useState<'staff' | 'owner'>('staff');
+  const [email, setEmail] = useState(initialEmail);
+  const [busy, setBusy] = useState(false);
+
+  const sendLink = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return failure('Check your email', 'Enter a valid email address.');
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+    setBusy(false);
+    if (error) {
+      const msg = errorMessage(error);
+      return failure(
+        'Could not send the link',
+        /rate limit|only request this after|security purposes/i.test(msg) ? 'Too many emails were sent recently. Try again in an hour.' : msg,
+      );
+    }
+    await success('Check your email', `If ${email.trim()} is a store owner account, a reset link is on its way. Open it on this device.`, 3200);
+    onBack(email.trim());
+  };
+
+  return (
+    <form className="signin-card" onSubmit={sendLink}>
+      <div className="signin-head">
+        <span className="otp-icon">
+          <KeyRound size={22} />
+        </span>
+        <h1>Forgot your password?</h1>
+        <p>Choose who you are.</p>
+      </div>
+
+      <div className="signin-roles">
+        <button type="button" className={who === 'staff' ? 'on' : ''} onClick={() => setWho('staff')}>
+          <UserRound size={18} />
+          <strong>Staff</strong>
+          <span>Ask the owner</span>
+        </button>
+        <button type="button" className={who === 'owner' ? 'on' : ''} onClick={() => setWho('owner')}>
+          <Store size={18} />
+          <strong>Store owner</strong>
+          <span>Email link</span>
+        </button>
+      </div>
+
+      {who === 'staff' ? (
+        <div className="forgot-steps">
+          <p>
+            <Users size={16} /> Ask your <b>store owner</b> to reset it. They open <b>Staff &amp; Access</b>, tap <b>Reset password</b> next to your name and give you a
+            temporary password.
+          </p>
+          <p>Sign in with it, and you'll be asked to choose your own new password straight away.</p>
+        </div>
+      ) : (
+        <>
+          <label className="sf">
+            <span>Your email</span>
+            <div className="sf-box">
+              <Mail size={17} />
+              <input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" />
+            </div>
+            <small>We'll email you a link. Open it on this device to choose a new password. Another store owner can also reset it for you.</small>
+          </label>
+          <button className="signin-cta" disabled={busy}>
+            {busy ? <Loader2 size={18} className="spin" /> : null}
+            <span>Send reset link</span>
+            {!busy && <ArrowRight size={18} />}
+          </button>
+        </>
+      )}
+
+      <button type="button" className="signin-link otp-resend" onClick={() => onBack()}>
+        <ArrowLeft size={13} /> Back to sign in
+      </button>
+    </form>
   );
 }

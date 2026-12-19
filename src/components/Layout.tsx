@@ -29,6 +29,7 @@ import { BRAND, initials } from '../lib/format';
 import { LogoMark } from './Logo';
 import NotificationCards from './NotificationCards';
 import ThemePicker from './ThemePicker';
+import InstallButton from './InstallButton';
 
 export default function Layout() {
   const { profile, isAdmin, canManageProducts, signOut } = useAuth();
@@ -138,6 +139,7 @@ export default function Layout() {
               </span>
             </div>
           </div>
+          <InstallButton className="icon-btn" iconOnly label="Install app" />
           <button className="icon-btn" onClick={() => setThemeOpen(true)} title="Colour theme" aria-label="Colour theme">
             <Palette size={17} />
           </button>

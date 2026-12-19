@@ -432,6 +432,8 @@ input[type='number']::-webkit-inner-spin-button { opacity: 0.4; }
 .t-stock_adjusted { --tone: var(--ochre); --tone-soft: var(--ochre-soft); }
 .t-product_updated { --tone: var(--ink-2); --tone-soft: var(--paper-2); }
 .t-staff_signup { --tone: #4f86d6; --tone-soft: #dbe8f8; }
+.t-low_stock, .t-ingredient_short { --tone: var(--ochre); --tone-soft: var(--ochre-soft); }
+.t-out_of_stock { --tone: var(--danger); --tone-soft: var(--danger-soft); }
 .diff { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; background: var(--paper); padding: 6px 10px; border-radius: 10px; width: fit-content; }
 .diff-old { text-decoration: line-through; color: var(--ink-3); }
 .diff-new { font-weight: 600; color: var(--ink); }

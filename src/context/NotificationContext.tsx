@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { showDeviceNotification } from '../lib/pwa';
 import type { AppNotification } from '../lib/types';
 import { useAuth } from './AuthContext';
 
@@ -58,17 +59,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${uid}` },
         (payload) => {
           const n = payload.new as AppNotification;
-          setPopups((p) => [...p.slice(-3), n]);
-          setUnread((u) => u + 1);
+          setPopups((p) => [...p.filter((x) => !(x.product_id && x.product_id === n.product_id && x.type === n.type)).slice(-3), n]);
+          refresh(); // count again: a stock alert can replace an older unread one
           setVersion((v) => v + 1);
           chime();
+          // app open in the background (or installed and minimised): show it on the device too
+          if (document.hidden) showDeviceNotification(n.title, n.message, n.product_id ?? n.id);
         },
       )
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [uid]);
+  }, [uid, refresh]);
 
   const dismissPopup = useCallback((id: string) => setPopups((p) => p.filter((n) => n.id !== id)), []);
 

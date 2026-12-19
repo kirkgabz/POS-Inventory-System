@@ -11,6 +11,8 @@ export interface Profile {
   setup_pending?: boolean;
   /** colour theme id from src/lib/theme.ts (null = default) */
   theme?: string | null;
+  /** a store owner set a temporary password: choose a new one at sign-in */
+  must_change_password?: boolean;
   created_at: string;
 }
 
@@ -82,7 +84,10 @@ export type NotificationType =
   | 'price_updated'
   | 'product_updated'
   | 'stock_adjusted'
-  | 'staff_signup';
+  | 'staff_signup'
+  | 'ingredient_short'
+  | 'low_stock'
+  | 'out_of_stock';
 
 export interface AppNotification {
   id: string;

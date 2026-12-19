@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellOff, CheckCheck, Trash2 } from 'lucide-react';
+import { BellOff, BellRing, CheckCheck, Trash2 } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
 import { useStore } from '../context/StoreContext';
 import { notifIcon, NotifDetail } from '../components/NotificationCards';
@@ -7,6 +7,7 @@ import { supabase, errorMessage } from '../lib/supabase';
 import { confirmAction, failure, success } from '../lib/alerts';
 import { fmtDate, timeAgo } from '../lib/format';
 import type { AppNotification } from '../lib/types';
+import { askNotificationPermission, notificationPermission, notificationsSupported, showDeviceNotification } from '../lib/pwa';
 
 export default function NotificationsPage() {
   const { markRead, markAllRead, refresh, version, unread } = useNotifications();
@@ -15,6 +16,18 @@ export default function NotificationsPage() {
   const storeName = (id: string | null) => (stores.length > 1 && id ? stores.find((s) => s.id === id)?.name : undefined);
   const [only, setOnly] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
+  const [deviceAlerts, setDeviceAlerts] = useState(notificationPermission());
+
+  const enableDeviceAlerts = async () => {
+    if (deviceAlerts === 'denied')
+      return failure('Alerts are blocked', 'Allow notifications for this site in your browser settings (the lock icon next to the address), then try again.');
+    const p = await askNotificationPermission();
+    setDeviceAlerts(p);
+    if (p === 'granted') {
+      showDeviceNotification('Alerts are on', 'Low-stock and staff updates will show here while TapBenta is open.', 'tb-test');
+      success('Device alerts on');
+    }
+  };
 
   const load = useCallback(async () => {
     let q = supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(200);
@@ -52,9 +65,16 @@ export default function NotificationsPage() {
           <span className="eyebrow">Activity from your staff</span>
           <h1 className="display">Notifications</h1>
         </div>
-        <button className="btn btn-ghost" onClick={readAll} disabled={!unread}>
-          <CheckCheck size={16} /> Mark all read
-        </button>
+        <div className="row gap-sm wrap">
+          {notificationsSupported() && deviceAlerts !== 'granted' && (
+            <button className="btn btn-ghost" onClick={enableDeviceAlerts} title="Show alerts on this phone or computer while TapBenta is open">
+              <BellRing size={16} /> Turn on device alerts
+            </button>
+          )}
+          <button className="btn btn-ghost" onClick={readAll} disabled={!unread}>
+            <CheckCheck size={16} /> Mark all read
+          </button>
+        </div>
       </header>
 
       <div className="tabs">

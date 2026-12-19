@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, PackagePlus, Tag, UserPlus, Boxes, PencilLine, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, PackageX, PackagePlus, Tag, UserPlus, Boxes, PencilLine, X } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
 import { useStore } from '../context/StoreContext';
 import type { AppNotification } from '../lib/types';
@@ -15,6 +15,11 @@ export const notifIcon = (type: AppNotification['type'], size = 18) => {
       return <Boxes size={size} />;
     case 'staff_signup':
       return <UserPlus size={size} />;
+    case 'low_stock':
+    case 'ingredient_short':
+      return <AlertTriangle size={size} />;
+    case 'out_of_stock':
+      return <PackageX size={size} />;
     default:
       return <PencilLine size={size} />;
   }
@@ -29,6 +34,15 @@ export function NotifDetail({ n }: { n: AppNotification }) {
         <span className="diff-old">{fmtMoney(d.old_price as number)}</span>
         <ArrowRight size={14} />
         <span className="diff-new">{fmtMoney(d.new_price as number)}</span>
+      </div>
+    );
+  if (n.type === 'low_stock' || n.type === 'out_of_stock')
+    return (
+      <div className="diff">
+        <span className={n.type === 'out_of_stock' ? 'diff-old' : 'diff-new'}>
+          {Number(d.stock) <= 0 ? 'None left' : `${d.stock} ${d.unit ?? ''} left`}
+        </span>
+        <span className="muted small">warns at {String(d.threshold)}</span>
       </div>
     );
   if (n.type === 'stock_adjusted')
@@ -65,11 +79,13 @@ export function NotifDetail({ n }: { n: AppNotification }) {
   return null;
 }
 
+export const isStockAlert = (t: AppNotification['type']) => t === 'low_stock' || t === 'out_of_stock' || t === 'ingredient_short';
+
 /** Floating pop-up cards in the corner for admins. */
 export default function NotificationCards() {
   const { popups, dismissPopup, markRead } = useNotifications();
   const navigate = useNavigate();
-  const { stores } = useStore();
+  const { stores, setStoreId } = useStore();
   if (!popups.length) return null;
   const storeName = (id: string | null) => (stores.length > 1 && id ? stores.find((s) => s.id === id)?.name : undefined);
 
@@ -91,10 +107,13 @@ export default function NotificationCards() {
                 className="btn btn-primary btn-xs"
                 onClick={() => {
                   markRead([n.id]);
-                  navigate(n.type === 'staff_signup' ? '/staff' : '/notifications');
+                  if (isStockAlert(n.type)) {
+                    if (n.store_id) setStoreId(n.store_id);
+                    navigate('/products');
+                  } else navigate(n.type === 'staff_signup' ? '/staff' : '/notifications');
                 }}
               >
-                Review
+                {isStockAlert(n.type) ? 'Restock' : 'Review'}
               </button>
               <button className="btn btn-ghost btn-xs" onClick={() => markRead([n.id])}>
                 <Check size={13} /> Mark read

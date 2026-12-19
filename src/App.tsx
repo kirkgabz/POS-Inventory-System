@@ -9,8 +9,6 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { STORE_NAME } from './lib/format';
 import { LogoLoader } from './components/Logo';
 import { failure } from './lib/alerts';
-import { clearOAuthIntent, getOAuthIntent } from './lib/oauth';
-import OwnerSetupPage from './pages/OwnerSetupPage';
 import Layout from './components/Layout';
 import AuthPage from './pages/AuthPage';
 import PendingPage from './pages/PendingPage';
@@ -25,6 +23,7 @@ import DtrPage from './pages/DtrPage';
 import ReceiptSettingsPage from './pages/ReceiptSettingsPage';
 import ActivityPage from './pages/ActivityPage';
 import MessagesPage from './pages/MessagesPage';
+import SetPasswordPage from './pages/SetPasswordPage';
 import StoresPage, { NoStorePage } from './pages/StoresPage';
 import type { ReactNode } from 'react';
 
@@ -69,14 +68,13 @@ function AdminOnly({ children }: { children: ReactNode }) {
   return isAdmin ? <>{children}</> : <Navigate to="/" replace />;
 }
 
-/** Signed in with Google but there is no TapBenta account for that email. */
-function NoGoogleAccount() {
+/** An unfinished sign-up left over from the old Google sign-in: remove it and go back. */
+function UnfinishedAccount() {
   const { session, signOut } = useAuth();
   useEffect(() => {
-    const email = session?.user.email ?? 'this Google account';
+    const email = session?.user.email ?? 'this email';
     (async () => {
       await supabase.rpc('discard_my_account');
-      clearOAuthIntent();
       await signOut();
       failure(
         'No account found',
@@ -89,11 +87,12 @@ function NoGoogleAccount() {
 }
 
 function Gate() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, recovering } = useAuth();
   if (!isSupabaseConfigured) return <SetupNotice />;
   if (loading || (session && !profile)) return <Splash />;
   if (!session) return <AuthPage />;
-  if (profile!.setup_pending) return getOAuthIntent() === 'owner' ? <OwnerSetupPage /> : <NoGoogleAccount />;
+  if (profile!.setup_pending) return <UnfinishedAccount />;
+  if (recovering || profile!.must_change_password) return <SetPasswordPage />;
   if (!profile!.is_active) return <PendingPage />;
 
   return (

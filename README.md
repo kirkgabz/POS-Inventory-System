@@ -62,7 +62,10 @@ It handles everyday store work in one place: selling at the counter, keeping tra
 
 ### Safety & ease of use
 - Every important action asks for **confirmation first**, then shows a clear **success or error message**.
-- Sign in with **email and password** or **Google**, with **Remember me** and **Forgot password**.
+- Sign in with **email and password**, with **Remember me**.
+- **Forgot password:** staff ask the store owner, who sets a **temporary password** in Staff & Access (they choose their own at next sign-in). Store owners get a **reset link** by email.
+- Store owners get a **notification when an item runs low or out of stock** (a pop-up card in the app, and on the phone or computer if device alerts are on), with a **Restock** button.
+- **Install it as an app** on phones, tablets and computers with the **Install app** button. It also keeps working in the browser.
 - Clean, simple design with a left-side menu (a slide-out menu on phones).
 
 ---
@@ -92,7 +95,7 @@ Changes pushed to the main branch on GitHub are published to the live site autom
 ## How to use it
 
 ### 1. Getting started (store owner)
-1. Open TapBenta and choose **Create account → Store owner**. Sign up with email, or with **Google** and a 6-digit code sent to your email.
+1. Open TapBenta and choose **Create account → Store owner**. Sign up with your email and a password.
 2. Go to **Receipt & invoice** and enter your store's details.
 3. Go to **Payment accounts** and add your GCash, Maya or bank details with their QR codes. Payment types you don't add show as "Unavailable" at the register.
 4. Go to **Inventory** and add your products (see step 3).
