@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, PackagePlus, Tag, UserPlus, Boxes, PencilLine, X } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
+import { useStore } from '../context/StoreContext';
 import type { AppNotification } from '../lib/types';
 import { fmtMoney, timeAgo } from '../lib/format';
 
@@ -68,7 +69,9 @@ export function NotifDetail({ n }: { n: AppNotification }) {
 export default function NotificationCards() {
   const { popups, dismissPopup, markRead } = useNotifications();
   const navigate = useNavigate();
+  const { stores } = useStore();
   if (!popups.length) return null;
+  const storeName = (id: string | null) => (stores.length > 1 && id ? stores.find((s) => s.id === id)?.name : undefined);
 
   return (
     <div className="notif-stack" aria-live="polite">
@@ -78,6 +81,7 @@ export default function NotificationCards() {
           <div className="notif-content">
             <header>
               <strong>{n.title}</strong>
+              {storeName(n.store_id) && <span className="notif-store">{storeName(n.store_id)}</span>}
               <time>{timeAgo(n.created_at)}</time>
             </header>
             <p>{n.message}</p>

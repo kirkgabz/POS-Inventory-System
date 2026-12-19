@@ -18,6 +18,7 @@ import FaceScanner from '../components/FaceScanner';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { supabase, errorMessage } from '../lib/supabase';
+import { currentStoreId, currentStoreName } from '../lib/store';
 import { confirmAction, failure, success } from '../lib/alerts';
 import { initials } from '../lib/format';
 import { getPeriod, type PeriodType } from '../lib/period';
@@ -90,7 +91,10 @@ function StaffDtr() {
   /* ---------- actions ---------- */
   const punch = async (kind: 'in' | 'out', descriptor: number[] | null) => {
     setBusy(true);
-    const { data, error } = await supabase.rpc(kind === 'in' ? 'clock_in' : 'clock_out', { p_descriptor: descriptor });
+    const { data, error } = await supabase.rpc(
+      kind === 'in' ? 'clock_in' : 'clock_out',
+      kind === 'in' ? { p_descriptor: descriptor, p_store_id: currentStoreId() } : { p_descriptor: descriptor },
+    );
     setBusy(false);
     if (error) return failure(kind === 'in' ? 'Could not time in' : 'Could not time out', errorMessage(error));
     const row = data as Attendance;
@@ -335,12 +339,13 @@ function OwnerPanel({ tz, serverNow, faceIn, faceOut, threshold, onSettings }: {
 
   useEffect(() => {
     const sel = '*, person:profiles!attendance_user_id_fkey(full_name, email)';
+    const store = currentStoreId();
     Promise.all([
-      supabase.from('attendance').select(sel).gte('time_in', period.start.toISOString()).lt('time_in', period.end.toISOString()).order('time_in', { ascending: false }).limit(2000),
-      supabase.from('attendance').select(sel).is('time_out', null).order('time_in'),
-      supabase.from('profiles').select('*').eq('role', 'staff').order('full_name'),
+      supabase.from('attendance').select(sel).eq('store_id', store).gte('time_in', period.start.toISOString()).lt('time_in', period.end.toISOString()).order('time_in', { ascending: false }).limit(2000),
+      supabase.from('attendance').select(sel).eq('store_id', store).is('time_out', null).order('time_in'),
+      supabase.from('profiles').select('*, store_members!inner(store_id)').eq('role', 'staff').eq('store_members.store_id', store).order('full_name'),
       supabase.rpc('face_enrollments'),
-      supabase.from('attendance').select('*').gte('time_in', getPeriod('day', 0).start.toISOString()),
+      supabase.from('attendance').select('*').eq('store_id', store).gte('time_in', getPeriod('day', 0).start.toISOString()),
     ]).then(([a, o, p, f, t]) => {
       setRows((a.data as Attendance[]) ?? []);
       setOpenNow((o.data as Attendance[]) ?? []);
@@ -409,7 +414,7 @@ function OwnerPanel({ tz, serverNow, faceIn, faceOut, threshold, onSettings }: {
     });
     if (!ok) return;
     try {
-      await downloadAttendanceExcel(shown, period.label, `${period.type}_${period.fileLabel}`, tz);
+      await downloadAttendanceExcel(shown, `${currentStoreName()} · ${period.label}`, `${period.type}_${period.fileLabel}`, tz);
       success('DTR downloaded', 'Check your Downloads folder.');
     } catch (e) {
       failure('Could not create the file', errorMessage(e));

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, Printer, ReceiptText, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase, errorMessage } from '../lib/supabase';
+import { currentStoreId, currentStoreName } from '../lib/store';
 import { confirmAction, failure, success } from '../lib/alerts';
 import { fmtDate, fmtMoney, methodLabel, roleName, takenBy } from '../lib/format';
 import { getPeriod, type PeriodType } from '../lib/period';
@@ -18,6 +19,7 @@ async function fetchSales(start: Date, end: Date): Promise<Sale[]> {
     const { data, error } = await supabase
       .from('sales')
       .select('*, cashier:profiles(full_name, role), sale_items(*)')
+      .eq('store_id', currentStoreId())
       .gte('created_at', start.toISOString())
       .lt('created_at', end.toISOString())
       .order('created_at', { ascending: false })
@@ -126,7 +128,8 @@ export default function SalesPage() {
     setExporting(true);
     try {
       const { downloadSalesExcel } = await import('../lib/salesReport');
-      await downloadSalesExcel(sales, whoLabel ? { ...period, label: `${period.label} · ${whoLabel}` } : period, profile?.full_name ?? 'Store owner', usage);
+      const label = `${currentStoreName()} · ${period.label}${whoLabel ? ` · ${whoLabel}` : ''}`;
+      await downloadSalesExcel(sales, { ...period, label }, profile?.full_name ?? 'Store owner', usage);
       success('Report downloaded', 'Check your Downloads folder.');
     } catch (e) {
       failure('Could not create the file', errorMessage(e));

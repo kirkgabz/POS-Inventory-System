@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Ban, Copy, KeyRound, Link2, Loader2, Send, Share2, ShieldCheck, ShieldOff, Store, UserCheck, UserPlus, UserX, Wand2 } from 'lucide-react';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 import { useNotifications } from '../context/NotificationContext';
 import { activeAgo, usePresence } from '../context/PresenceContext';
 import { supabase, errorMessage } from '../lib/supabase';
@@ -47,7 +48,18 @@ export default function StaffPage() {
     return () => window.clearInterval(t);
   }, []);
 
+  const { stores } = useStore();
+  const [memberOf, setMemberOf] = useState<Record<string, string[]>>({});
+
   const load = useCallback(async () => {
+    supabase
+      .from('store_members')
+      .select('store_id, user_id')
+      .then(({ data: m }) => {
+        const map: Record<string, string[]> = {};
+        (m ?? []).forEach((x) => (map[x.user_id] ??= []).push(x.store_id));
+        setMemberOf(map);
+      });
     const [{ data }, { data: s }, { data: inv }] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at'),
       supabase.from('app_settings').select('admin_signup_code').eq('id', 1).maybeSingle(),
@@ -222,6 +234,14 @@ export default function StaffPage() {
                     {p.email}
                     {!p.is_active && ' · deactivated'}
                   </div>
+                  {p.role === 'staff' && (
+                    <div className="muted small row gap-sm">
+                      <Store size={12} />
+                      {memberOf[p.id]?.length
+                        ? stores.filter((st) => memberOf[p.id].includes(st.id)).map((st) => st.name).join(', ')
+                        : 'No store assigned (Stores page)'}
+                    </div>
+                  )}
                   {p.is_active && p.id !== me?.id && (
                     <div className={`presence-text ${online.has(p.id) ? 'on' : ''}`}>
                       {online.has(p.id) ? 'Online now' : activeAgo(lastSeen[p.id], now)}
@@ -327,9 +347,11 @@ export default function StaffPage() {
 
 function InviteForm({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (i: StaffInvite) => void }) {
   const { profile } = useAuth();
+  const { stores, storeId } = useStore();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [days, setDays] = useState(7);
+  const [storeIds, setStoreIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -337,16 +359,22 @@ function InviteForm({ open, onClose, onCreated }: { open: boolean; onClose: () =
       setName('');
       setEmail('');
       setDays(7);
+      setStoreIds(storeId ? [storeId] : []);
     }
-  }, [open]);
+  }, [open, storeId]);
+
+  const toggleStore = (id: string) => setStoreIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  const storeNames = stores.filter((s) => storeIds.includes(s.id)).map((s) => s.name);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!storeIds.length) return failure('Pick a store', 'Choose at least one store this staff member will work at.');
     const ok = await confirmAction({
       title: 'Create invitation?',
       html:
         (name ? `For <b>${name}</b>` : 'A one-time staff invitation') +
         (email ? `<br/><span class="muted">Only <b>${email}</b> can use it.</span>` : '') +
+        `<br/><span class="muted">Works at: <b>${storeNames.join(', ')}</b></span>` +
         `<br/><small>Valid for ${days} day${days === 1 ? '' : 's'} · can be used once.</small>`,
       confirmText: 'Create link',
     });
@@ -358,7 +386,7 @@ function InviteForm({ open, onClose, onCreated }: { open: boolean; onClose: () =
       for (let attempt = 0; attempt < 3 && !created; attempt++) {
         const { data, error } = await supabase
           .from('staff_invites')
-          .insert({ code: generateInviteCode(), invited_name: name.trim() || null, email: email.trim().toLowerCase() || null, expires_at: expires, created_by: profile?.id })
+          .insert({ code: generateInviteCode(), invited_name: name.trim() || null, email: email.trim().toLowerCase() || null, expires_at: expires, created_by: profile?.id, store_ids: storeIds })
           .select()
           .single();
         if (!error) created = data as StaffInvite;
@@ -401,6 +429,18 @@ function InviteForm({ open, onClose, onCreated }: { open: boolean; onClose: () =
           </span>
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="maria@gmail.com" />
         </label>
+        {stores.length > 1 && (
+          <div className="field">
+            <span>Works at</span>
+            <div className="store-pick">
+              {stores.map((s) => (
+                <button key={s.id} type="button" className={`chip-btn ${storeIds.includes(s.id) ? 'on' : ''}`} onClick={() => toggleStore(s.id)}>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="field">
           <span>Link expires after</span>
           <div className="seg seg-3">

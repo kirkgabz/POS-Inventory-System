@@ -13,6 +13,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { supabase, errorMessage } from '../lib/supabase';
+import { currentStoreId, currentStoreName } from '../lib/store';
 import { confirmAction, failure, success } from '../lib/alerts';
 import { fmtMoney, initials, roleName } from '../lib/format';
 import type { ActivityAction, ProductActivity } from '../lib/types';
@@ -109,6 +110,7 @@ async function fetchActivity(start: Date, end: Date, actor: string, actions: Act
     let q = supabase
       .from('product_activity')
       .select('*')
+      .eq('store_id', currentStoreId())
       .gte('created_at', start.toISOString())
       .lt('created_at', end.toISOString())
       .order('created_at', { ascending: false })
@@ -218,7 +220,7 @@ export default function ActivityPage() {
     setExporting(true);
     try {
       const { downloadActivityExcel } = await import('../lib/activityReport');
-      await downloadActivityExcel(rows, `${rangeLabel} · ${personName}`, describe);
+      await downloadActivityExcel(rows, `${currentStoreName()} · ${rangeLabel} · ${personName}`, describe);
       success('Log downloaded', 'Check your Downloads folder.');
     } catch (e) {
       failure('Could not create the file', errorMessage(e));

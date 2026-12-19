@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { MessageProvider } from './context/MessageContext';
 import { PresenceProvider } from './context/PresenceContext';
+import { StoreProvider, useStore } from './context/StoreContext';
 import { useEffect } from 'react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { STORE_NAME } from './lib/format';
@@ -24,6 +25,7 @@ import DtrPage from './pages/DtrPage';
 import ReceiptSettingsPage from './pages/ReceiptSettingsPage';
 import ActivityPage from './pages/ActivityPage';
 import MessagesPage from './pages/MessagesPage';
+import StoresPage, { NoStorePage } from './pages/StoresPage';
 import type { ReactNode } from 'react';
 
 function Splash() {
@@ -43,6 +45,20 @@ function SetupNotice() {
           Create <code>.env.local</code> with <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>, run{' '}
           <code>supabase/schema.sql</code> in the SQL editor, then restart <code>npm run dev</code>.
         </p>
+      </div>
+    </div>
+  );
+}
+
+function StoresMissing({ message }: { message: string }) {
+  return (
+    <div className="center-screen">
+      <div className="card pending-card">
+        <h1 className="display">Stores not set up</h1>
+        <p className="muted">
+          Run <code>supabase/migrations/016_stores.sql</code> in the Supabase SQL editor, then reload this page.
+        </p>
+        <p className="muted small">{message}</p>
       </div>
     </div>
   );
@@ -81,6 +97,20 @@ function Gate() {
   if (!profile!.is_active) return <PendingPage />;
 
   return (
+    <StoreProvider>
+      <StoreGate />
+    </StoreProvider>
+  );
+}
+
+/** Everything below needs a store to work in. */
+function StoreGate() {
+  const { storeId, loading, error } = useStore();
+  if (loading) return <Splash />;
+  if (error) return <StoresMissing message={error} />;
+  if (!storeId) return <NoStorePage />;
+
+  return (
     <NotificationProvider>
       <MessageProvider>
       <PresenceProvider>
@@ -97,6 +127,7 @@ function Gate() {
           <Route path="payments" element={<AdminOnly><PaymentsPage /></AdminOnly>} />
           <Route path="receipt" element={<AdminOnly><ReceiptSettingsPage /></AdminOnly>} />
           <Route path="notifications" element={<AdminOnly><NotificationsPage /></AdminOnly>} />
+          <Route path="stores" element={<AdminOnly><StoresPage /></AdminOnly>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

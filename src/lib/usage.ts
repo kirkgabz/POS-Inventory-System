@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { currentStoreId } from './store';
 
 /** Ingredient usage for a period: used in sales, wasted, restocked — with peso value at current cost. */
 export interface UsageRow {
@@ -21,6 +22,7 @@ export async function fetchIngredientUsage(start: Date, end: Date): Promise<Usag
       .from('stock_movements')
       .select('change, reason, product:products!inner(id, name, unit, cost, stock, kind)')
       .eq('product.kind', 'ingredient')
+      .eq('store_id', currentStoreId())
       .gte('created_at', start.toISOString())
       .lt('created_at', end.toISOString())
       .range(from, from + PAGE - 1);

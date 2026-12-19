@@ -4,9 +4,11 @@ import { supabase, errorMessage } from '../lib/supabase';
 import { confirmAction, failure, success } from '../lib/alerts';
 import { STORE_NAME } from '../lib/format';
 import { uploadReceiptLogo } from '../lib/storage';
+import { useStore } from '../context/StoreContext';
 import { DEFAULT_RECEIPT, SAMPLE_RECEIPT, getReceiptSettings, printReceipt, receiptHtml, setReceiptCache, type ReceiptSettings } from '../lib/receipt';
 
 export default function ReceiptSettingsPage() {
+  const { store } = useStore();
   const [saved, setSaved] = useState<ReceiptSettings | null>(null);
   const [form, setForm] = useState<ReceiptSettings>(DEFAULT_RECEIPT);
   const [logoFile, setLogoFile] = useState<{ file: File; url: string } | null>(null);
@@ -51,7 +53,7 @@ export default function ReceiptSettingsPage() {
         vat_rate: Number(form.vat_rate) || 12,
         updated_at: new Date().toISOString(),
       };
-      const { error } = await supabase.from('receipt_settings').update(row).eq('id', 1);
+      const { error } = await supabase.from('receipt_settings').update(row).eq('store_id', store!.id);
       if (error) throw error;
       const next = { ...row } as ReceiptSettings;
       delete (next as Partial<{ updated_at: string }>).updated_at;

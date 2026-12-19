@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useStoreId } from '../context/StoreContext';
 import { useProducts } from '../hooks/useProducts';
 import { useRecipes } from '../hooks/useRecipes';
 import { canMakeOf, cartNeeds, isIngredient, isMade, isMenu, keyOf, lineKey, lineName, needsOf, optionText, shortOf, unitPrice } from '../lib/recipes';
@@ -37,6 +38,7 @@ type Receipt = SaleResult & { lines: CartLine[]; at: string; method: Method; acc
 
 export default function PosPage() {
   const { profile, canManageProducts } = useAuth();
+  const storeId = useStoreId();
   const { products: catalogue, categories, findByCode: findAny, upsertLocal } = useProducts();
   const { data: recipes, optionsByMenu } = useRecipes();
   // ingredients are never sold at the register
@@ -323,6 +325,7 @@ export default function PosPage() {
 
     setBusy(true);
     const { data, error } = await supabase.rpc('process_sale', {
+      p_store_id: storeId,
       p_items: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity, options: (l.options ?? []).map((o) => o.id) })),
       p_amount_paid: paidNum,
       p_payment_method: method,

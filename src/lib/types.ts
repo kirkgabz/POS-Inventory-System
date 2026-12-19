@@ -16,6 +16,7 @@ export interface Profile {
 
 export interface Product {
   id: string;
+  store_id: string;
   name: string;
   description: string | null;
   category: string | null;
@@ -41,11 +42,12 @@ export interface Product {
 
 export type ProductInput = Omit<
   Product,
-  'id' | 'created_by' | 'updated_by' | 'created_at' | 'updated_at'
+  'id' | 'store_id' | 'created_by' | 'updated_by' | 'created_at' | 'updated_at'
 >;
 
 export interface Sale {
   id: string;
+  store_id: string;
   receipt_no: string;
   cashier_id: string | null;
   subtotal: number;
@@ -84,6 +86,7 @@ export type NotificationType =
 
 export interface AppNotification {
   id: string;
+  store_id: string | null;
   recipient_id: string;
   actor_id: string | null;
   actor_name: string | null;
@@ -127,6 +130,7 @@ export type PaymentKind = 'ewallet' | 'bank';
 
 export interface PaymentAccount {
   id: string;
+  store_id: string;
   kind: PaymentKind;
   provider: string;
   account_name: string;
@@ -146,12 +150,15 @@ export interface StaffInvite {
   used_by: string | null;
   used_at: string | null;
   revoked: boolean;
+  /** stores the new staff member is assigned to when they sign up */
+  store_ids?: string[];
   created_at: string;
   used_profile?: { full_name: string; email: string | null } | null;
 }
 
 export interface Attendance {
   id: string;
+  store_id: string | null;
   user_id: string;
   work_date: string;
   time_in: string;
@@ -181,6 +188,7 @@ export type ActivityAction = 'added' | 'price' | 'edited' | 'restock' | 'stock_i
 
 export interface ProductActivity {
   id: string;
+  store_id: string | null;
   product_id: string | null;
   product_name: string;
   actor_id: string | null;
@@ -244,4 +252,16 @@ export interface ComboItem {
   combo_id: string;
   component_id: string;
   qty: number;
+}
+
+export interface Store {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface StoreMember {
+  store_id: string;
+  user_id: string;
 }

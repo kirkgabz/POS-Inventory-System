@@ -4,6 +4,7 @@ import Modal from '../components/Modal';
 import PaymentAccountCard, { maskNumber } from '../components/PaymentAccountCard';
 import { usePaymentAccounts } from '../hooks/usePaymentAccounts';
 import { supabase, errorMessage } from '../lib/supabase';
+import { currentStoreId } from '../lib/store';
 import { uploadPaymentQr } from '../lib/storage';
 import { confirmAction, failure, success } from '../lib/alerts';
 import type { PaymentAccount, PaymentKind } from '../lib/types';
@@ -175,7 +176,7 @@ function AccountForm({
       };
       const { data, error } = editing
         ? await supabase.from('payment_accounts').update(row).eq('id', editing.id).select().single()
-        : await supabase.from('payment_accounts').insert(row).select().single();
+        : await supabase.from('payment_accounts').insert({ ...row, store_id: currentStoreId() }).select().single();
       if (error) throw error;
       onSaved(data as PaymentAccount);
       onClose();

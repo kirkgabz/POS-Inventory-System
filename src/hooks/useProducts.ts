@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Product } from '../lib/types';
+import { useStoreId } from '../context/StoreContext';
 
-/** Loads the full product catalogue (store-sized) and keeps it live via Realtime. */
+/** Loads the current store's product catalogue and keeps it live via Realtime. */
 export function useProducts(includeInactive = false) {
+  const storeId = useStoreId();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    let q = supabase.from('products').select('*').order('name');
+    let q = supabase.from('products').select('*').eq('store_id', storeId).order('name');
     if (!includeInactive) q = q.eq('is_active', true);
     const { data } = await q.limit(5000);
     setProducts(((data as Product[]) ?? []).map(normalise));
     setLoading(false);
-  }, [includeInactive]);
+  }, [includeInactive, storeId]);
 
   useEffect(() => {
     load();
@@ -23,6 +25,7 @@ export function useProducts(includeInactive = false) {
         setProducts((list) => {
           if (payload.eventType === 'DELETE') return list.filter((p) => p.id !== (payload.old as Product).id);
           const p = normalise(payload.new as Product);
+          if (p.store_id !== storeId) return list; // another store
           if (!includeInactive && !p.is_active) return list.filter((x) => x.id !== p.id);
           const i = list.findIndex((x) => x.id === p.id);
           if (i === -1) return [...list, p].sort((a, b) => a.name.localeCompare(b.name));
@@ -35,7 +38,7 @@ export function useProducts(includeInactive = false) {
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [load, includeInactive]);
+  }, [load, includeInactive, storeId]);
 
   const upsertLocal = useCallback((p: Product) => {
     setProducts((list) => {

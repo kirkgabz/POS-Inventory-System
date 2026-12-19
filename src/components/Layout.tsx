@@ -14,6 +14,7 @@ import {
   ReceiptText,
   ScanLine,
   ShieldCheck,
+  Store as StoreIcon,
   Users,
   Wallet,
   X,
@@ -21,6 +22,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useMessages } from '../context/MessageContext';
+import { useStore } from '../context/StoreContext';
 import MessagePopups from './MessagePopups';
 import { confirmAction, toast } from '../lib/alerts';
 import { BRAND, initials } from '../lib/format';
@@ -34,6 +36,7 @@ export default function Layout() {
   const { unread: unreadMsgs } = useMessages();
   const [open, setOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const { stores, store, storeId, setStoreId } = useStore();
   const location = useLocation();
 
   useEffect(() => setOpen(false), [location.pathname]);
@@ -45,6 +48,7 @@ export default function Layout() {
     { to: '/sales', label: 'Sales', icon: ReceiptText, show: true },
     { to: '/dtr', label: 'Time clock', icon: Clock3, show: true },
     { to: '/messages', label: 'Messages', icon: MessageSquareText, show: true, badge: unreadMsgs },
+    { to: '/stores', label: 'Stores', icon: StoreIcon, show: isAdmin },
     { to: '/activity', label: 'Inventory log', icon: History, show: isAdmin },
     { to: '/staff', label: 'Staff & Access', icon: Users, show: isAdmin },
     { to: '/payments', label: 'Payment accounts', icon: Wallet, show: isAdmin },
@@ -79,6 +83,28 @@ export default function Layout() {
           <button className="icon-btn sidebar-close" onClick={() => setOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
+        </div>
+
+        <div className="store-switch">
+          <StoreIcon size={16} strokeWidth={1.7} />
+          {stores.length > 1 ? (
+            <select
+              value={storeId ?? ''}
+              onChange={(e) => {
+                setStoreId(e.target.value);
+                toast(`Now in ${stores.find((s) => s.id === e.target.value)?.name}`, 'info');
+              }}
+              aria-label="Store"
+            >
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="store-switch-name">{store?.name}</span>
+          )}
         </div>
 
         <nav className="nav">
@@ -122,7 +148,7 @@ export default function Layout() {
       </aside>
 
       <main className="main">
-        <div key={location.pathname} className="page-enter">
+        <div key={`${storeId}:${location.pathname}`} className="page-enter">
           <Outlet />
         </div>
       </main>

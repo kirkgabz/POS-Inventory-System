@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowUpRight, Package, Receipt, ScanLine, TrendingUp } f
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../hooks/useProducts';
 import { supabase } from '../lib/supabase';
+import { currentStoreId } from '../lib/store';
 import { fmtMoney, takenBy, timeAgo } from '../lib/format';
 import { isMade } from '../lib/recipes';
 import type { Sale } from '../lib/types';
@@ -21,6 +22,7 @@ export default function DashboardPage() {
     supabase
       .from('sales')
       .select('*, cashier:profiles(full_name, role), sale_items(quantity)')
+      .eq('store_id', currentStoreId())
       .gte('created_at', since.toISOString())
       .order('created_at', { ascending: false })
       .then(({ data }) => {

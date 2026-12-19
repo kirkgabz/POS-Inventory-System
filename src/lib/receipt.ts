@@ -1,6 +1,7 @@
 import JsBarcode from 'jsbarcode';
 import { supabase } from './supabase';
 import { STORE_NAME, fmtMoney, methodLabel } from './format';
+import { currentStoreId } from './store';
 
 export interface ReceiptSettings {
   business_name: string | null;
@@ -56,16 +57,20 @@ export interface ReceiptData {
   reprint?: boolean;
 }
 
-let cache: ReceiptSettings | null = null;
+/** Receipt details per store (each store prints its own header). */
+const cache = new Map<string, ReceiptSettings>();
 
 export async function getReceiptSettings(force = false): Promise<ReceiptSettings> {
-  if (cache && !force) return cache;
-  const { data } = await supabase.from('receipt_settings').select('*').eq('id', 1).maybeSingle();
-  cache = { ...DEFAULT_RECEIPT, ...(data ?? {}), vat_rate: Number(data?.vat_rate ?? 12) } as ReceiptSettings;
-  return cache;
+  const storeId = currentStoreId();
+  const hit = cache.get(storeId);
+  if (hit && !force) return hit;
+  const { data } = await supabase.from('receipt_settings').select('*').eq('store_id', storeId).maybeSingle();
+  const s = { ...DEFAULT_RECEIPT, ...(data ?? {}), vat_rate: Number(data?.vat_rate ?? 12) } as ReceiptSettings;
+  cache.set(storeId, s);
+  return s;
 }
 export const setReceiptCache = (s: ReceiptSettings) => {
-  cache = s;
+  cache.set(currentStoreId(), s);
 };
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

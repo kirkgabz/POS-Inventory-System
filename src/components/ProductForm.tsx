@@ -31,6 +31,7 @@ import { lookupBarcode } from '../lib/productLookup';
 import { uniqueEan13, uploadProductPhoto } from '../lib/storage';
 import { fmtMoney } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
+import { useStoreId } from '../context/StoreContext';
 import { INGREDIENT_UNITS, recipeCost } from '../lib/recipes';
 import type { Product, ProductInput, ProductKind } from '../lib/types';
 
@@ -69,6 +70,7 @@ const empty: ProductInput = {
 
 export default function ProductForm({ open, onClose, product, initialCode, categories, onSaved, onExisting }: Props) {
   const { isAdmin } = useAuth();
+  const storeId = useStoreId();
   const editing = !!product;
   const [step, setStep] = useState<Step>('choose');
   const [form, setForm] = useState<ProductInput>(empty);
@@ -170,11 +172,12 @@ export default function ProductForm({ open, onClose, product, initialCode, categ
     supabase
       .from('products')
       .select('*')
+      .eq('store_id', storeId)
       .eq('kind', 'ingredient')
       .eq('is_active', true)
       .order('name')
       .then(({ data }) => setIngredients(((data as Product[]) ?? []).map((p) => ({ ...p, cost: Number(p.cost) }))));
-  }, [open, kind]);
+  }, [open, kind, storeId]);
 
   const ingById = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
 
@@ -184,11 +187,12 @@ export default function ProductForm({ open, onClose, product, initialCode, categ
     supabase
       .from('products')
       .select('*')
+      .eq('store_id', storeId)
       .in('kind', ['item', 'menu'])
       .eq('is_active', true)
       .order('name')
       .then(({ data }) => setSellables(((data as Product[]) ?? []).filter((p) => p.id !== product?.id).map((p) => ({ ...p, price: Number(p.price), cost: Number(p.cost) }))));
-  }, [open, kind, product?.id]);
+  }, [open, kind, product?.id, storeId]);
   const sellById = useMemo(() => new Map(sellables.map((p) => [p.id, p])), [sellables]);
   const comboLines = useMemo(
     () => combo.filter((c) => c.component_id && Math.trunc(Number(c.qty)) > 0).map((c) => ({ component_id: c.component_id, qty: Math.trunc(Number(c.qty)) })),
@@ -255,7 +259,9 @@ export default function ProductForm({ open, onClose, product, initialCode, categ
     const { data: existing } = await supabase
       .from('products')
       .select('*')
+      .eq('store_id', storeId)
       .or(`barcode.eq.${code},word_code.eq.${code}`)
+      .limit(1)
       .maybeSingle();
     if (existing) {
       beep(false);
@@ -434,7 +440,7 @@ export default function ProductForm({ open, onClose, product, initialCode, categ
       for (let attempt = 0; attempt < 3; attempt++) {
         const q = editing
           ? supabase.from('products').update({ ...payload, stock: undefined }).eq('id', product!.id).select().single()
-          : supabase.from('products').insert(payload).select().single();
+          : supabase.from('products').insert({ ...payload, store_id: storeId }).select().single();
         const { data, error } = await q;
         if (!error) {
           saved = data as Product;

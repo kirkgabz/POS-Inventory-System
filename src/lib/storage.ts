@@ -22,7 +22,7 @@ export async function uploadProductPhoto(file: File): Promise<string> {
 export async function uniqueEan13(): Promise<string> {
   for (let i = 0; i < 6; i++) {
     const code = generateEan13();
-    const { data } = await supabase.from('products').select('id').eq('barcode', code).maybeSingle();
+    const { data } = await supabase.from('products').select('id').eq('barcode', code).limit(1).maybeSingle();
     if (!data) return code;
   }
   return generateEan13();

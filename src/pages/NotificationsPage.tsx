@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BellOff, CheckCheck, Trash2 } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
+import { useStore } from '../context/StoreContext';
 import { notifIcon, NotifDetail } from '../components/NotificationCards';
 import { supabase, errorMessage } from '../lib/supabase';
 import { confirmAction, failure, success } from '../lib/alerts';
@@ -10,6 +11,8 @@ import type { AppNotification } from '../lib/types';
 export default function NotificationsPage() {
   const { markRead, markAllRead, refresh, version, unread } = useNotifications();
   const [items, setItems] = useState<AppNotification[]>([]);
+  const { stores } = useStore();
+  const storeName = (id: string | null) => (stores.length > 1 && id ? stores.find((s) => s.id === id)?.name : undefined);
   const [only, setOnly] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
 
@@ -87,6 +90,7 @@ export default function NotificationsPage() {
               <div className="grow">
                 <header>
                   <strong>{n.title}</strong>
+                  {storeName(n.store_id) && <span className="notif-store">{storeName(n.store_id)}</span>}
                   {!n.is_read && <span className="dot" />}
                   <time title={fmtDate(n.created_at)}>{timeAgo(n.created_at)}</time>
                 </header>
