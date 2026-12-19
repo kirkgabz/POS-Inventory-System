@@ -76,6 +76,7 @@ export default function PosPage() {
   const [sugOpen, setSugOpen] = useState(false);
   const [camera, setCamera] = useState(false);
   const [discount, setDiscount] = useState<number>(0);
+  const [discountMode, setDiscountMode] = useState<'amount' | 'percent'>(() => (localStorage.getItem('tb-discount-mode') === 'percent' ? 'percent' : 'amount'));
   const [paid, setPaid] = useState('');
   const [method, setMethod] = useState<Method>('cash');
   const [account, setAccount] = useState<PaymentAccount | null>(null);
@@ -133,7 +134,14 @@ export default function PosPage() {
 
   /* ---------- totals ---------- */
   const subtotal = useMemo(() => cart.reduce((s, l) => s + unitPrice(l) * l.quantity, 0), [cart]);
-  const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
+  const discValue = Math.max(Number(discount) || 0, 0);
+  const disc = Math.round(Math.min(discountMode === 'percent' ? (subtotal * Math.min(discValue, 100)) / 100 : discValue, subtotal) * 100) / 100;
+  const switchDiscountMode = (m: 'amount' | 'percent') => {
+    if (m === discountMode) return;
+    setDiscountMode(m);
+    setDiscount(0);
+    localStorage.setItem('tb-discount-mode', m);
+  };
   const total = subtotal - disc;
   const paidNum = method === 'cash' ? Number(paid) || 0 : total;
   const change = paidNum - total;
@@ -552,8 +560,29 @@ export default function PosPage() {
             <span>{fmtMoney(subtotal)}</span>
           </div>
           <div className="sum-row">
-            <span>Discount</span>
-            <input className="input input-inline" type="number" min={0} step="0.01" value={discount || ''} placeholder="0.00" onChange={(e) => setDiscount(Number(e.target.value))} />
+            <span className="disc-label">
+              Discount
+              {discountMode === 'percent' && disc > 0 && <small>−{fmtMoney(disc)}</small>}
+            </span>
+            <div className="disc-field">
+              <div className="disc-mode" role="group" aria-label="Discount type">
+                <button type="button" className={discountMode === 'amount' ? 'on' : ''} onClick={() => switchDiscountMode('amount')} title="Exact amount">₱</button>
+                <button type="button" className={discountMode === 'percent' ? 'on' : ''} onClick={() => switchDiscountMode('percent')} title="Percentage">%</button>
+              </div>
+              <input
+                className="input input-inline"
+                type="number"
+                min={0}
+                max={discountMode === 'percent' ? 100 : undefined}
+                step={discountMode === 'percent' ? '1' : '0.01'}
+                value={discount || ''}
+                placeholder={discountMode === 'percent' ? '0%' : '0.00'}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setDiscount(discountMode === 'percent' ? Math.min(v, 100) : v);
+                }}
+              />
+            </div>
           </div>
           <div className="sum-row total">
             <span>Total</span>
